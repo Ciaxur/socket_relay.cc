@@ -17,7 +17,7 @@ socket.o: ./src/socket/socket.h ./src/socket/socket.cc
 client_socket.o: ./src/socket/client_socket.cc
 	$(CC) $(FLAGS) $(INCLUDES) ./src/socket/client_socket.cc -c
 
-socket_tcp.o: ./src/socket/socket_tcp.cc
-	$(CC) $(FLAGS) $(INCLUDES) ./src/socket/socket_tcp.cc -c
+relay_tcp_server.o: ./src/socket/relay_tcp_server.cc
+	$(CC) $(FLAGS) $(INCLUDES) ./src/socket/relay_tcp_server.cc -c
 
 

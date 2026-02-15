@@ -10,7 +10,7 @@
 
 
 int main() {
-  SocketTCP srv;
+  RelayTCPServer srv;
   if (!srv.is_valid_sock()) {
     fmt::println("Failed to create tcp socket: {}", srv.get_error_str());
     return 1;

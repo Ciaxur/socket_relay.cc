@@ -14,7 +14,7 @@
 #include <unordered_map>
 #include <vector>
 
-class SocketTCP;
+class RelayTCPServer;
 
 struct ConnectionInfo {
 public:
@@ -65,7 +65,7 @@ public:
   bool close();
 
 
-  friend SocketTCP;
+  friend RelayTCPServer;
 };
 
 
@@ -79,7 +79,7 @@ public:
 };
 
 
-class SocketTCP: public Socket {
+class RelayTCPServer: public Socket {
   public:
     uint16_t port;
 
@@ -88,8 +88,8 @@ class SocketTCP: public Socket {
     bool _accept(ClientSocket *csock);
 
   public:
-    SocketTCP();
-    ~SocketTCP() = default;
+    RelayTCPServer();
+    ~RelayTCPServer() = default;
 
     bool init_server(const uint16_t port, const int backlog);
     bool serve();

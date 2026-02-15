@@ -8,7 +8,7 @@
 #include <sys/epoll.h>
 
 
-bool SocketTCP::_accept(ClientSocket *csock) {
+bool RelayTCPServer::_accept(ClientSocket *csock) {
   socklen_t client_len = sizeof(csock->sock_info);
 
   csock->sock_fd =
@@ -22,7 +22,7 @@ bool SocketTCP::_accept(ClientSocket *csock) {
   return true;
 }
 
-SocketTCP::SocketTCP() : Socket() {
+RelayTCPServer::RelayTCPServer() : Socket() {
   this->sock_fd = socket(AF_INET, SOCK_STREAM, 0);
   if (sock_fd < 0) {
     error = strerror(errno);
@@ -30,7 +30,7 @@ SocketTCP::SocketTCP() : Socket() {
   }
 }
 
-bool SocketTCP::init_server(const uint16_t port, const int backlog) {
+bool RelayTCPServer::init_server(const uint16_t port, const int backlog) {
   this->port = port;
 
   sockaddr_in addr = {0};
@@ -59,7 +59,7 @@ const std::string log_get_client_prefix_str(ClientSocket* client) {
                      client->get_sock_fd());
 }
 
-bool SocketTCP::serve() {
+bool RelayTCPServer::serve() {
   this->set_nonblocking();
 
   int epollfd = epoll_create1(0);
@@ -149,8 +149,12 @@ bool SocketTCP::serve() {
             break;
           }
 
-          std::string_view sv((char *)sb.data.data(), sb.bytes);
-          fmt::println("  - read[{}B]: {}", sb.bytes, sv);
+          // NOTE: For now, we're ignoring the newline such that it's printable. But for the future,
+          // we don't want that. Packets won't be ASCII.
+          size_t data_len = sb.bytes;
+          if (sb.data[data_len - 1] == '\n') data_len--;
+          std::string_view sv((char *)sb.data.data(), data_len);
+          fmt::println("{}: read[{}B] -> '{}'", log_get_client_prefix_str(s), sb.bytes, sv);
         }
       }
 
