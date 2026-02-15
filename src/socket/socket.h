@@ -1,4 +1,5 @@
 #pragma once
+#include "buffer.h"
 #include <cassert>
 #include <cstdint>
 #include <fmt/base.h>
@@ -45,8 +46,13 @@ protected:
   int sock_fd;
   sockaddr_in sock_info;
   std::string error;
-  SocketBuffer read_buffer;
   ConnectionInfo parsed_sock_info;
+
+  SocketBuffer read_buffer;
+  CircularBuffer write_buffer;
+
+private:
+  void _init_buffers();
 
 public:
   Socket();
@@ -62,6 +68,7 @@ public:
   bool set_nonblocking();
 
   SocketBuffer& read();
+  bool write(const uint8_t* chunk, size_t len);
   bool close();
 
 

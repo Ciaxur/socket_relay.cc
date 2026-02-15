@@ -1,9 +1,12 @@
 #include "socket/socket.h"
+#include <algorithm>
+#include <fmt/base.h>
 #include <sys/socket.h>
 #include <fcntl.h>
 #include <unistd.h>
 
-Socket::Socket() : sock_fd(-1), sock_info({0}) {
+
+void Socket::_init_buffers() {
   /*
    * 10 packet buffer and MTU assumed 1500B
    */
@@ -11,7 +14,13 @@ Socket::Socket() : sock_fd(-1), sock_info({0}) {
   read_buffer.clear();
 }
 
-Socket::Socket(int sock_fd) : sock_fd(sock_fd), sock_info({0}) {}
+Socket::Socket() : sock_fd(-1), sock_info({0}), write_buffer(1500 * 10) {
+  _init_buffers();
+}
+
+Socket::Socket(int sock_fd) : sock_fd(sock_fd), sock_info({0}), write_buffer(1500 * 10) {
+  _init_buffers();
+}
 
 Socket::~Socket() {}
 
@@ -65,6 +74,31 @@ SocketBuffer& Socket::read() {
         ::read(sock_fd, read_buffer.data.data(), read_buffer.data.size());
   }
   return read_buffer;
+}
+
+bool Socket::write(const uint8_t* chunk, size_t len) {
+  if (!is_valid_sock()) {
+    error = "Attempted to write to an invalid socket";
+    write_buffer.clear();
+    return false;
+  }
+
+
+  if (chunk && len > 0) { write_buffer.push(chunk, len); }
+
+  /* Start consuming what's in the write buffer, flushing out as much as possible. */
+  if (write_buffer.size == 0) { return true; }
+
+  while(write_buffer.size > 0) {
+    size_t i0 = write_buffer.i0;
+    size_t i1 = std::clamp(write_buffer.i0 + write_buffer.size, 0UL, write_buffer.capacity);
+
+    ssize_t nbytes = ::write(sock_fd, write_buffer.buffer.data() + i0, i1 - i0);
+    if (nbytes == 0) { break; }
+    write_buffer.erase(nbytes);
+  }
+
+  return true;
 }
 
 bool Socket::close() {
