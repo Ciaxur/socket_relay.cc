@@ -2,6 +2,7 @@
 #include <cassert>
 #include <cstring>
 #include <fmt/base.h>
+#include <fmt/format.h>
 #include <memory>
 #include <string_view>
 #include <sys/epoll.h>
@@ -50,6 +51,12 @@ bool SocketTCP::init_server(const uint16_t port, const int backlog) {
   }
 
   return true;
+}
+
+const std::string log_get_client_prefix_str(ClientSocket* client) {
+  const ConnectionInfo &info = client->get_connection_info();
+  return fmt::format("client[{}:{} | fd={}]", info.address, info.port,
+                     client->get_sock_fd());
 }
 
 bool SocketTCP::serve() {
@@ -101,8 +108,8 @@ bool SocketTCP::serve() {
         }
 
         const ConnectionInfo client_info = csock->get_connection_info();
-        fmt::println("Connected client[id={}]: {}:{}", csock->get_id(),
-                     client_info.address, client_info.port);
+        fmt::println("{}: Connected with id[{}]",
+                     log_get_client_prefix_str(csock.get()), csock->get_id());
 
         this->client_connections.insert({ csock->get_id(), csock });
 
@@ -125,20 +132,16 @@ bool SocketTCP::serve() {
         assert(s->sock_fd != this->sock_fd);
 
         fmt::println(
-            "client[{}:{}] sock_fd=[{}] triggered event EPOLLIN:{} | EPOLLOUT:{}",
-            s->get_connection_info().address,
-            s->get_connection_info().port,
-            s->sock_fd,
-            event.events & EPOLLIN,
-            event.events & EPOLLOUT
+          "{}: triggered event EPOLLIN:{} | EPOLLOUT:{}",
+          log_get_client_prefix_str(s),
+          event.events & EPOLLIN,
+          event.events & EPOLLOUT
         );
 
         if (event.events & EPOLLIN) {
           SocketBuffer& sb = s->read();
           if (sb.bytes <= 0) {
-            fmt::println("client[{}:{}] sock_fd={}: Connection closed",
-                         s->get_connection_info().address,
-                         s->get_connection_info().port, s->sock_fd);
+            fmt::println("{}: Connection closed", log_get_client_prefix_str(s));
 
             epoll_ctl(epollfd, EPOLL_CTL_DEL, s->sock_fd, &event);
             client_connections.erase(s->get_id());

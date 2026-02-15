@@ -17,9 +17,13 @@ Socket::~Socket() {}
 
 std::string_view Socket::get_error_str() { return error; }
 
-// TODO: memoize this
-ConnectionInfo Socket::get_connection_info() {
-  return ConnectionInfo::parse_from(sock_info);
+const int Socket::get_sock_fd() const { return sock_fd; }
+
+const ConnectionInfo& Socket::get_connection_info() {
+  if (parsed_sock_info.address.empty()) {
+    parsed_sock_info = ConnectionInfo::parse_from(sock_info);
+  }
+  return parsed_sock_info;
 }
 
 bool Socket::is_valid_sock() { return sock_fd > -1; }

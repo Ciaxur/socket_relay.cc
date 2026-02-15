@@ -46,6 +46,7 @@ protected:
   sockaddr_in sock_info;
   std::string error;
   SocketBuffer read_buffer;
+  ConnectionInfo parsed_sock_info;
 
 public:
   Socket();
@@ -53,7 +54,8 @@ public:
   ~Socket();
 
   std::string_view get_error_str();
-  ConnectionInfo get_connection_info();
+  const ConnectionInfo &get_connection_info();
+  const int get_sock_fd() const;
 
   bool is_valid_sock();
   bool set_socket_option(int level, int opt_name, const int opt_val);
