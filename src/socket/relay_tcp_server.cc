@@ -89,7 +89,7 @@ bool RelayTCPServer::serve() {
   int epollfd = epoll_create1(0);
   assert(epollfd >= 0 && "Failed to create epoll fd");
 
-  // Register a socket fd within epoll.
+  /* Register server socket fd within epoll. */
   {
     epoll_event ev;
     ev.events = EPOLLIN;
@@ -100,12 +100,26 @@ bool RelayTCPServer::serve() {
            "Failed to register server socket with epoll");
   }
 
+
+  /* Register upstream socket fd within epoll. */
+  {
+    epoll_event ev;
+    ev.events = EPOLLIN;
+    ev.data.fd = upstream_client->sock_fd;
+    ev.data.ptr = upstream_client.get();
+
+    assert(epoll_ctl(epollfd, EPOLL_CTL_ADD, upstream_client->sock_fd, &ev) != -1 &&
+           "Failed to register upstream socket with epoll");
+  }
+
+
   constexpr size_t MAX_EVENTS = 10;
   epoll_event events[MAX_EVENTS];
 
   fmt::println("Server fd={}", sock_fd);
 
-  for (;;) {
+  bool is_running = true;
+  while(is_running) {
     int nfds = epoll_wait(epollfd, events, MAX_EVENTS, -1);
     assert(nfds != -1);
 
@@ -150,8 +164,36 @@ bool RelayTCPServer::serve() {
         }
       }
 
-      /* TODO: Handle upstream client connection, for which to relay to downstream clients */
+      /* Handle upstream client connection, for which to relay to downstream clients */
+      else if (s->sock_fd == upstream_client->sock_fd) {
+        ClientSocket* s = (ClientSocket*)event.data.ptr;
+        assert(s->sock_fd != this->sock_fd);
 
+        fmt::println(
+          "{}: [UPSTREAM] triggered event EPOLLIN:{} | EPOLLOUT:{}",
+          log_get_client_prefix_str(s),
+          event.events & EPOLLIN,
+          event.events & EPOLLOUT
+        );
+
+        if (event.events & EPOLLIN) {
+          SocketBuffer& sb = s->read();
+          if (sb.bytes <= 0) {
+            fmt::println("{}: Upstream connection closed! Closing all connections.", log_get_client_prefix_str(s));
+
+            epoll_ctl(epollfd, EPOLL_CTL_DEL, s->sock_fd, &event);
+            is_running = false;
+            break;
+          }
+
+          // NOTE: For now, we're ignoring the newline such that it's printable. But for the future,
+          // we don't want that. Packets won't be ASCII.
+          size_t data_len = sb.bytes;
+          if (sb.data[data_len - 1] == '\n') data_len--;
+          std::string_view sv((char *)sb.data.data(), data_len);
+          fmt::println("{}: read[{}B] -> '{}'", log_get_client_prefix_str(s), sb.bytes, sv);
+        }
+      }
 
       /* Handle downstream client events */
       else {
@@ -159,7 +201,7 @@ bool RelayTCPServer::serve() {
         assert(s->sock_fd != this->sock_fd);
 
         fmt::println(
-          "{}: triggered event EPOLLIN:{} | EPOLLOUT:{}",
+          "{}: [DOWNSTREAM] triggered event EPOLLIN:{} | EPOLLOUT:{}",
           log_get_client_prefix_str(s),
           event.events & EPOLLIN,
           event.events & EPOLLOUT
@@ -184,7 +226,6 @@ bool RelayTCPServer::serve() {
           fmt::println("{}: read[{}B] -> '{}'", log_get_client_prefix_str(s), sb.bytes, sv);
         }
       }
-
     }
   }
 
