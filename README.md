@@ -1,6 +1,10 @@
 # TCP Relay
 A program that relays a single upstream tcp connection downstream to connected(_subscribed_) peers.
 
+<p align="center">
+  <img src="./assets/diagram0.png" width=60% />
+</p>
+
 # Usage
 Build the program by running `make -j69`.
 
