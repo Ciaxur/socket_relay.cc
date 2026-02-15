@@ -208,7 +208,7 @@ bool RelayTCPServer::serve() {
 
             epoll_ctl(epollfd, EPOLL_CTL_DEL, s->sock_fd, &event);
             client_connections.erase(s->get_id());
-            fmt::println("DEBUG: remaining clients: {}", client_connections.size());
+            fmt::println("INFO: Remaining clients: {}", client_connections.size());
             break;
           }
 
