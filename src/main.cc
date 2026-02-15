@@ -8,10 +8,6 @@
 #include <arpa/inet.h>
 #include "socket/socket.h"
 
-#define TODO(s) assert(0 && "TODO: " s)
-#define IMPLEMENT(s) assert(0 && "IMPLEMENT: " s)
-
-
 
 int main() {
   SocketTCP srv;

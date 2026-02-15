@@ -3,6 +3,7 @@
 #include <cstdint>
 #include <fmt/base.h>
 #include <fmt/format.h>
+#include <memory>
 #include <string>
 #include <string_view>
 #include <sys/socket.h>
@@ -10,6 +11,8 @@
 #include <unistd.h>
 
 #include <arpa/inet.h>
+#include <unordered_map>
+#include <vector>
 
 class SocketTCP;
 
@@ -26,11 +29,23 @@ public:
   }
 };
 
+struct SocketBuffer {
+  std::vector<uint8_t> data;
+  ssize_t bytes;
+
+  void clear() {
+    std::fill(data.begin(), data.end(), 0);
+    bytes = 0;
+  }
+};
+
+
 class Socket {
 protected:
   int sock_fd;
   sockaddr_in sock_info;
   std::string error;
+  SocketBuffer read_buffer;
 
 public:
   Socket();
@@ -42,6 +57,11 @@ public:
 
   bool is_valid_sock();
   bool set_socket_option(int level, int opt_name, const int opt_val);
+  bool set_nonblocking();
+
+  SocketBuffer& read();
+  bool close();
+
 
   friend SocketTCP;
 };
@@ -52,6 +72,8 @@ public:
   ClientSocket(int sock_fd, sockaddr_in sock_info);
   ClientSocket() = default;
   ~ClientSocket() = default;
+
+  uint64_t get_id();
 };
 
 
@@ -60,6 +82,7 @@ class SocketTCP: public Socket {
     uint16_t port;
 
   private:
+    std::unordered_map<uint64_t, std::shared_ptr<ClientSocket>> client_connections;
     bool _accept(ClientSocket *csock);
 
   public:

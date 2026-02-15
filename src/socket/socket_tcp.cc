@@ -1,4 +1,10 @@
 #include "socket/socket.h"
+#include <cassert>
+#include <cstring>
+#include <fmt/base.h>
+#include <memory>
+#include <string_view>
+#include <sys/epoll.h>
 
 
 bool SocketTCP::_accept(ClientSocket *csock) {
@@ -47,27 +53,110 @@ bool SocketTCP::init_server(const uint16_t port, const int backlog) {
 }
 
 bool SocketTCP::serve() {
-  ClientSocket csock;
-  if (!_accept(&csock)) {
-    fmt::println("Failed to accept client connection: {}",
-                 csock.get_error_str());
-    return false;
+  this->set_nonblocking();
+
+  int epollfd = epoll_create1(0);
+  assert(epollfd >= 0 && "Failed to create epoll fd");
+
+  // Register a socket fd within epoll.
+  {
+    epoll_event ev;
+    ev.events = EPOLLIN;
+    ev.data.fd = sock_fd;
+    ev.data.ptr = this;
+
+    assert(epoll_ctl(epollfd, EPOLL_CTL_ADD, sock_fd, &ev) != -1 &&
+           "Failed to register server socket with epoll");
   }
 
-  const ConnectionInfo client_info = csock.get_connection_info();
-  fmt::println("Connected client: {}:{}", client_info.address,
-               client_info.port);
+  constexpr size_t MAX_EVENTS = 10;
+  epoll_event events[MAX_EVENTS];
 
-  // TODO: impl. polling a socket
-  // TODO: maybe wrap IO into Socket class?
-  // TEST:
-  const char *msg = "hello\n";
-  write(csock.sock_fd, &msg, strlen(msg));
+  fmt::println("Server fd={}", sock_fd);
 
-  char buffer[255];
-  ssize_t nbytes = read(csock.sock_fd, buffer, sizeof(buffer));
-  fmt::println("read[{}B]: {}", nbytes, buffer);
+  for (;;) {
+    int nfds = epoll_wait(epollfd, events, MAX_EVENTS, -1);
+    assert(nfds != -1);
 
+    for (int i = 0; i < nfds; i++) {
+      epoll_event& event = events[i];
+      Socket* s = (Socket*)event.data.ptr;
+
+
+      /* Handle server events */
+      if (s->sock_fd == sock_fd) {
+        std::shared_ptr<ClientSocket> csock = std::make_shared<ClientSocket>();
+
+        if (!_accept(csock.get())) {
+          fmt::println("Failed to accept client connection: {}",
+                       csock->get_error_str());
+          continue;
+        }
+
+        if (!csock->set_nonblocking()) {
+          fmt::println("Failed to set client socket to non-blocking: {}",
+                       csock->get_error_str());
+          csock->close();
+          continue;
+        }
+
+        const ConnectionInfo client_info = csock->get_connection_info();
+        fmt::println("Connected client[id={}]: {}:{}", csock->get_id(),
+                     client_info.address, client_info.port);
+
+        this->client_connections.insert({ csock->get_id(), csock });
+
+        /* Register client within epoll */
+        epoll_event ev;
+        ev.data.fd = csock->sock_fd;
+        ev.data.ptr = csock.get();
+        ev.events = EPOLLIN; // TODO: also do EPOLLOUT
+        if (epoll_ctl(epollfd, EPOLL_CTL_ADD, csock->sock_fd, &ev) == -1) {
+          error = strerror(errno);
+          fmt::println("Failed to register client with epoll: {}", error);
+          csock->close();
+          client_connections.erase(csock->get_id());
+        }
+      }
+
+      /* Handle client events */
+      else {
+        ClientSocket* s = (ClientSocket*)event.data.ptr;
+        assert(s->sock_fd != this->sock_fd);
+
+        fmt::println(
+            "client[{}:{}] sock_fd=[{}] triggered event EPOLLIN:{} | EPOLLOUT:{}",
+            s->get_connection_info().address,
+            s->get_connection_info().port,
+            s->sock_fd,
+            event.events & EPOLLIN,
+            event.events & EPOLLOUT
+        );
+
+        if (event.events & EPOLLIN) {
+          SocketBuffer& sb = s->read();
+          if (sb.bytes <= 0) {
+            fmt::println("client[{}:{}] sock_fd={}: Connection closed",
+                         s->get_connection_info().address,
+                         s->get_connection_info().port, s->sock_fd);
+
+            epoll_ctl(epollfd, EPOLL_CTL_DEL, s->sock_fd, &event);
+            client_connections.erase(s->get_id());
+            fmt::println("DEBUG: remaining clients: {}", client_connections.size());
+            break;
+          }
+
+          std::string_view sv((char *)sb.data.data(), sb.bytes);
+          fmt::println("  - read[{}B]: {}", sb.bytes, sv);
+        }
+      }
+
+    }
+  }
+
+  ::close(epollfd);
+  for (auto &c : client_connections) { c.second->close(); }
+  this->close();
   return true;
 }
 
