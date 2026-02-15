@@ -21,8 +21,13 @@ int main() {
     return 1;
   }
 
+  if (!srv.init_relay_client("localhost", 7070)) {
+    fmt::println("Failed to initialize relay client: {}", srv.get_error_str());
+    return 1;
+  }
+
   if (!srv.init_server(6969, 10)) {
-    fmt::println("Failed to bind socket to port {}: {}", srv.port,
+    fmt::println("Failed to initialize server on port {}: {}", srv.port,
                  srv.get_error_str());
     return 1;
   }
@@ -30,8 +35,10 @@ int main() {
   fmt::println("Listening on ::{}", srv.port);
   if(!srv.serve()) {
     fmt::println("Failed to serve: {}", srv.get_error_str());
+    srv.close();
     return 1;
   }
 
+  srv.close();
   return 0;
 };

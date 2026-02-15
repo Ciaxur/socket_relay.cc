@@ -5,7 +5,7 @@ INCLUDES = -I. -I./src
 run: app
 	./app
 
-app: main.o socket.o client_socket.o socket_tcp.o
+app: main.o socket.o client_socket.o relay_tcp_server.o
 	$(CC) $(FLAGS) $(INCLUDES) $^ -o app
 
 main.o: ./src/main.cc

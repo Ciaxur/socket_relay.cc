@@ -75,6 +75,8 @@ public:
   ClientSocket() = default;
   ~ClientSocket() = default;
 
+  bool connect(const std::string& host, const uint16_t port);
+  bool init_tcp_sock();
   uint64_t get_id();
 };
 
@@ -85,6 +87,8 @@ class RelayTCPServer: public Socket {
 
   private:
     std::unordered_map<uint64_t, std::shared_ptr<ClientSocket>> client_connections;
+    std::unique_ptr<ClientSocket> upstream_client;
+
     bool _accept(ClientSocket *csock);
 
   public:
@@ -92,6 +96,7 @@ class RelayTCPServer: public Socket {
     ~RelayTCPServer() = default;
 
     bool init_server(const uint16_t port, const int backlog);
+    bool init_relay_client(const std::string& host, const uint16_t port);
     bool serve();
 };
 

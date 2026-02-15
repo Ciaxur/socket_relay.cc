@@ -1,4 +1,5 @@
 #include "socket/socket.h"
+#include <arpa/inet.h>
 #include <cassert>
 #include <cstring>
 #include <fmt/base.h>
@@ -6,6 +7,12 @@
 #include <memory>
 #include <string_view>
 #include <sys/epoll.h>
+
+const std::string log_get_client_prefix_str(ClientSocket* client) {
+  const ConnectionInfo &info = client->get_connection_info();
+  return fmt::format("client[{}:{} | fd={}]", info.address, info.port,
+                     client->get_sock_fd());
+}
 
 
 bool RelayTCPServer::_accept(ClientSocket *csock) {
@@ -53,13 +60,30 @@ bool RelayTCPServer::init_server(const uint16_t port, const int backlog) {
   return true;
 }
 
-const std::string log_get_client_prefix_str(ClientSocket* client) {
-  const ConnectionInfo &info = client->get_connection_info();
-  return fmt::format("client[{}:{} | fd={}]", info.address, info.port,
-                     client->get_sock_fd());
+bool RelayTCPServer::init_relay_client(const std::string& host, const uint16_t port) {
+  upstream_client = std::make_unique<ClientSocket>();
+
+  if (!upstream_client->init_tcp_sock()) {
+    error = upstream_client->error;
+    upstream_client.reset();
+    return false;
+  }
+
+  if (!upstream_client->connect(host, port)) {
+    error = fmt::format("connect({}:{}): {}", host, port,
+                        upstream_client->error);
+    upstream_client.reset();
+    return false;
+  }
+
+  fmt::println("{}: Upstream connection established",
+               log_get_client_prefix_str(upstream_client.get()));
+  return true;
 }
 
 bool RelayTCPServer::serve() {
+  assert(upstream_client.get() != nullptr && "An upstream connection is required");
+
   this->set_nonblocking();
 
   int epollfd = epoll_create1(0);
@@ -126,7 +150,10 @@ bool RelayTCPServer::serve() {
         }
       }
 
-      /* Handle client events */
+      /* TODO: Handle upstream client connection, for which to relay to downstream clients */
+
+
+      /* Handle downstream client events */
       else {
         ClientSocket* s = (ClientSocket*)event.data.ptr;
         assert(s->sock_fd != this->sock_fd);
