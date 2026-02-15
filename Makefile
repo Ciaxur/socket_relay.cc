@@ -2,8 +2,6 @@ CC = g++
 FLAGS = -O3 -ggdb -std=c++20 -lfmt -Wall -Werror
 INCLUDES = -I. -I./src
 
-run: app
-	./app
 
 app: main.o socket.o client_socket.o relay_tcp_server.o
 	$(CC) $(FLAGS) $(INCLUDES) $^ -o app
